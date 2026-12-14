@@ -13,6 +13,12 @@ metadata:
   labels:
     {{- include "argo-cd.labels" (dict "context" . "component" .Values.redisSecretInit.name "name" .Values.redisSecretInit.name) | nindent 4 }}
 spec:
+  {{- if ne .Values.redisSecretInit.activeDeadlineSeconds nil }}
+  activeDeadlineSeconds: {{ .Values.redisSecretInit.activeDeadlineSeconds }}
+  {{- end }}
+  {{- if ne .Values.redisSecretInit.backoffLimit nil }}
+  backoffLimit: {{ .Values.redisSecretInit.backoffLimit }}
+  {{- end }}
   ttlSecondsAfterFinished: 60
   template:
     metadata:
@@ -28,15 +34,21 @@ spec:
         {{- end }}
       {{- end }}
     spec:
-      {{- with .Values.global.imagePullSecrets }}
+      {{- with .Values.redisSecretInit.runtimeClassName | default .Values.global.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.redisSecretInit.imagePullSecrets | default .Values.global.imagePullSecrets }}
       imagePullSecrets:
-        {{ toYaml . | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
       - command:
           - argocd
           - admin
           - redis-initial-password
+        {{- with .Values.redisSecretInit.extraArgs }}
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
         image: {{ include "global.images.image" (dict "imageRoot" .Values.redisSecretInit.image "global" .Values.global ) }}
         imagePullPolicy: {{ default .Values.global.image.imagePullPolicy .Values.redisSecretInit.image.imagePullPolicy }}
         name: secret-init
@@ -54,6 +66,10 @@ spec:
       priorityClassName: {{ . }}
       {{- end }}
       restartPolicy: OnFailure
+      {{- with include "argo-cd.affinity" (dict "context" . "component" .Values.redisSecretInit) }}
+      affinity:
+        {{- trim . | nindent 8 }}
+      {{- end }}
       {{- with .Values.redisSecretInit.nodeSelector | default .Values.global.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -61,6 +77,17 @@ spec:
       {{- with .Values.redisSecretInit.tolerations | default .Values.global.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.redisSecretInit.hostNetwork }}
+      hostNetwork: {{ .Values.redisSecretInit.hostNetwork }}
+      {{- end }}
+      {{- with .Values.redisSecretInit.dnsConfig }}
+      dnsConfig:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      dnsPolicy: {{ .Values.redisSecretInit.dnsPolicy }}
+      {{- if ne .Values.redisSecretInit.automountServiceAccountToken nil }}
+      automountServiceAccountToken: {{ .Values.redisSecretInit.automountServiceAccountToken }}
       {{- end }}
       serviceAccountName: {{ include "argo-cd.redisSecretInit.serviceAccountName" . }}
 {{- end }}
