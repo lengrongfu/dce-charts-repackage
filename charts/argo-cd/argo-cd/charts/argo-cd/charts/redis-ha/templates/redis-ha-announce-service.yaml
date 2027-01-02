@@ -8,24 +8,34 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ $fullName }}-announce-{{ $i }}
-  namespace: {{ $namespace | quote}}
+  namespace: {{ $namespace | quote }}
   labels:
 {{ include "labels.standard" $root | indent 4 }}
     {{- range $key, $value := $root.Values.extraLabels }}
     {{ $key }}: {{ $value | quote }}
     {{- end }}
   annotations:
-{{- if (semverCompare "<=1.10-0" $.Capabilities.KubeVersion.GitVersion) }}
+{{- if (semverCompare "<=1.10-0" $.Capabilities.KubeVersion.Version) }}
     service.alpha.kubernetes.io/tolerate-unready-endpoints: "true"
 {{- end }}
   {{- if $root.Values.serviceAnnotations }}
 {{ toYaml $root.Values.serviceAnnotations | indent 4 }}
   {{- end }}
 spec:
-{{- if (semverCompare ">=1.11-0" $.Capabilities.KubeVersion.GitVersion) }}
+{{- if (semverCompare ">=1.11-0" $.Capabilities.KubeVersion.Version) }}
   publishNotReadyAddresses: true
 {{- end }}
+  {{- if $root.Values.announceServices.headless }}
+  clusterIP: None
+  {{- else }}
   type: ClusterIP
+  {{- end }}
+  {{- if $root.Values.ipFamilyPolicy }}
+  ipFamilyPolicy: {{ $root.Values.ipFamilyPolicy }}
+  {{- end }}
+  {{- if $root.Values.ipFamilies }}
+  ipFamilies: {{ toYaml $root.Values.ipFamilies | nindent 2 }}
+  {{- end }}
   ports:
   {{- if ne (int $root.Values.redis.port) 0 }}
   - name: tcp-server
@@ -60,5 +70,5 @@ spec:
   selector:
     release: {{ $root.Release.Name }}
     app: {{ include "redis-ha.name" $root }}
-    "statefulset.kubernetes.io/pod-name": {{ $fullName }}-server-{{ $i }}
+    "statefulset.kubernetes.io/pod-name": {{ include "redis-ha.statefulSetName" $root }}-{{ $i }}
 {{- end }}
